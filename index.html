@@ -65,6 +65,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);vertical-
 .big{font-family:"Noto Serif TC",serif;font-size:30px;font-weight:900}
 .panel{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:16px;margin-top:12px}
 .small{font-size:14px;color:var(--dim)}
+.leaflet-tile-pane{filter:saturate(.55) brightness(1.06) contrast(.92) sepia(.12)}
 </style></head><body><main>
 <header><h1>東京・河口湖跨年旅行</h1>
 <div class="sub">2026/12/25 – 2027/1/2 ・ 2 人 ・ 東京 7 晚＋山中湖 1 晚<span class="count" id="count"></span></div>
@@ -100,7 +101,7 @@ function initMap(id,items,opts={}){
  if(typeof L==='undefined'){el.innerHTML='<div style="padding:16px">地圖載入失敗，請檢查網路後重新整理。</div>';return null;}
  const pts=items.filter(i=>i.lat&&i.lng);
  const map=L.map(el,{scrollWheelZoom:true,attributionControl:true});map.attributionControl.setPrefix(false);map.setView(pts.length?[pts[0].lat,pts[0].lng]:[35.68,139.76],12);
- L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
  const latlngs=[];
  pts.forEach((pt,i)=>{const ll=[pt.lat,pt.lng];latlngs.push(ll);const title=pt.title||pt.name||'';L.marker(ll,{icon:pinIcon(i+1,opts.gold),title}).addTo(map).bindPopup(`<b>${i+1}. ${esc(title)}</b>${pt.time?`<div>${esc(pt.time)}</div>`:''}${pt.placeLabel?`<div>${esc(pt.placeLabel)}</div>`:''}`);});
  if(opts.route&&latlngs.length>1)L.polyline(latlngs,{color:'#c73e2c',weight:3,opacity:.85}).addTo(map);
