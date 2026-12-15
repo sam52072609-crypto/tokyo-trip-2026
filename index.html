@@ -23,10 +23,10 @@ section.page{padding-top:20px}.hidden{display:none}
 h2{font-family:"Noto Serif TC",serif;font-size:24px;font-weight:700;margin:16px 0 0}
 .daymeta{color:var(--dim);margin-left:8px;font-size:14px}
 .split{margin-top:12px}@media(min-width:1024px){.split{display:grid;grid-template-columns:1.15fr 1fr;gap:20px}}
-.map{height:420px;border:1px solid var(--border);border-radius:var(--radius);background:var(--sand);position:relative;overflow:hidden;z-index:0}
-@media(max-width:640px){.map{height:340px}}
+.map{height:340px;border:1px solid var(--border);border-radius:var(--radius);background:var(--sand);position:relative;overflow:hidden;z-index:0}
+#wish-map{height:300px}.leaflet-control-attribution{font-size:10px;background:rgba(255,253,248,.85)!important;color:#7d7261}.leaflet-control-attribution a{color:#7d7261}.leaflet-tile{filter:sepia(.18) saturate(.85)}
 .maphint{margin-top:6px;font-size:13px;color:var(--dim)}
-.lpin{width:28px;height:28px;border-radius:50%;background:#c73e2c;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 5px #0006;font-family:"Noto Sans TC",sans-serif}
+.lpin{width:28px;height:28px;border-radius:50%;background:#c73e2c;color:#fff8f0;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #fffdf8;box-shadow:0 1px 5px rgba(38,34,30,.45);cursor:pointer;font-family:"Noto Sans TC",sans-serif}
 .lpin.gold{background:#b0822a}.lpin.lhotel{border-radius:8px;background:#2e4057}
 .leaflet-popup-content{font-family:"Noto Sans TC",sans-serif;font-size:14px;line-height:1.5}
 .map svg{width:100%;height:100%}.pin{position:absolute;width:28px;height:28px;border-radius:50%;background:#c73e2c;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px #0004;transform:translate(-50%,-50%)}
@@ -99,11 +99,11 @@ function initMap(id,items,opts={}){
  const el=document.getElementById(id);if(!el)return null;
  if(typeof L==='undefined'){el.innerHTML='<div style="padding:16px">地圖載入失敗，請檢查網路後重新整理。</div>';return null;}
  const pts=items.filter(i=>i.lat&&i.lng);
- const map=L.map(el,{scrollWheelZoom:true}).setView(pts.length?[pts[0].lat,pts[0].lng]:[35.68,139.76],12);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+ const map=L.map(el,{scrollWheelZoom:true,attributionControl:true});map.attributionControl.setPrefix(false);map.setView(pts.length?[pts[0].lat,pts[0].lng]:[35.68,139.76],12);
+ L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
  const latlngs=[];
  pts.forEach((pt,i)=>{const ll=[pt.lat,pt.lng];latlngs.push(ll);const title=pt.title||pt.name||'';L.marker(ll,{icon:pinIcon(i+1,opts.gold),title}).addTo(map).bindPopup(`<b>${i+1}. ${esc(title)}</b>${pt.time?`<div>${esc(pt.time)}</div>`:''}${pt.placeLabel?`<div>${esc(pt.placeLabel)}</div>`:''}`);});
- if(opts.route&&latlngs.length>1)L.polyline(latlngs,{color:'#c73e2c',weight:4,opacity:.85}).addTo(map);
+ if(opts.route&&latlngs.length>1)L.polyline(latlngs,{color:'#c73e2c',weight:3,opacity:.85}).addTo(map);
  if(opts.hotel){latlngs.push(opts.hotel);L.marker(opts.hotel,{icon:pinIcon(0,false,true),title:'飯店'}).addTo(map).bindPopup(`<b>宿・飯店</b><div>${esc(opts.hotelName||'')}</div>`);}
  if(latlngs.length>1)map.fitBounds(latlngs,{padding:[36,36],maxZoom:15});
  else if(latlngs.length===1)map.setView(latlngs[0],14);
