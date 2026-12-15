@@ -66,6 +66,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);vertical-
 .panel{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:16px;margin-top:12px}
 .small{font-size:14px;color:var(--dim)}
 .leaflet-tile-pane{filter:saturate(.55) brightness(1.06) contrast(.92) sepia(.12)}
+.lpin.hl{background:#7a1f14!important;transform:scale(1.45);box-shadow:0 0 0 5px rgba(199,62,44,.35);z-index:999}.tl li{cursor:pointer}.tl li.hl{background:#f7e8dd;border-radius:10px}.dot{cursor:pointer}
 </style></head><body><main>
 <header><h1>東京・河口湖跨年旅行</h1>
 <div class="sub">2026/12/25 – 2027/1/2 ・ 2 人 ・ 東京 7 晚＋山中湖 1 晚<span class="count" id="count"></span></div>
@@ -95,7 +96,7 @@ let tripMap=null,wishMap=null,currentWish=[];
 const APA=[35.7076634,139.7821905];
 const HOTELS={d1:APA,d2:APA,d3:APA,d4:APA,d5:APA,d7:APA,d8:APA,d9:APA};
 function mapHTML(id){return `<div class="map" id="${id}" role="application" aria-label="可縮放拖曳的路線地圖"></div><div class="maphint">可拖曳、雙指或滾輪縮放，點編號看站名與時間</div>`;}
-function pinIcon(n,gold,hotel){return L.divIcon({className:'',html:`<span class="lpin ${gold?'gold':''} ${hotel?'lhotel':''}">${hotel?'宿':n}</span>`,iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-14]});}
+function pinIcon(n,gold,hotel,hl){return L.divIcon({className:'',html:`<span class="lpin ${gold?'gold':''} ${hotel?'lhotel':''} ${hl?'hl':''}">${hotel?'宿':n}</span>`,iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-14]});}
 function initMap(id,items,opts={}){
  const el=document.getElementById(id);if(!el)return null;
  if(typeof L==='undefined'){el.innerHTML='<div style="padding:16px">地圖載入失敗，請檢查網路後重新整理。</div>';return null;}
@@ -103,7 +104,7 @@ function initMap(id,items,opts={}){
  const map=L.map(el,{scrollWheelZoom:true,attributionControl:true});map.attributionControl.setPrefix(false);map.setView(pts.length?[pts[0].lat,pts[0].lng]:[35.68,139.76],12);
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
  const latlngs=[];
- pts.forEach((pt,i)=>{const ll=[pt.lat,pt.lng];latlngs.push(ll);const title=pt.title||pt.name||'';L.marker(ll,{icon:pinIcon(i+1,opts.gold),title}).addTo(map).bindPopup(`<b>${i+1}. ${esc(title)}</b>${pt.time?`<div>${esc(pt.time)}</div>`:''}${pt.placeLabel?`<div>${esc(pt.placeLabel)}</div>`:''}`);});
+ map._markers={};pts.forEach((pt,i)=>{const ll=[pt.lat,pt.lng];latlngs.push(ll);const title=pt.title||pt.name||'';const mk=L.marker(ll,{icon:pinIcon(i+1,opts.gold),title}).addTo(map).bindPopup(`<b>${i+1}. ${esc(title)}</b>${pt.time?`<div>${esc(pt.time)}</div>`:''}${pt.placeLabel?`<div>${esc(pt.placeLabel)}</div>`:''}`);mk._n=i+1;mk._gold=opts.gold;if(pt.id!=null)map._markers[pt.id]=mk;});
  if(opts.route&&latlngs.length>1)L.polyline(latlngs,{color:'#c73e2c',weight:3,opacity:.85}).addTo(map);
  if(opts.hotel){latlngs.push(opts.hotel);L.marker(opts.hotel,{icon:pinIcon(0,false,true),title:'飯店'}).addTo(map).bindPopup(`<b>宿・飯店</b><div>${esc(opts.hotelName||'')}</div>`);}
  if(latlngs.length>1)map.fitBounds(latlngs,{padding:[36,36],maxZoom:15});
@@ -111,6 +112,17 @@ function initMap(id,items,opts={}){
  setTimeout(()=>map.invalidateSize(),0);
  return map;
 }
+
+function focusPin(map,mapId,id,li){
+ if(!map||!map._markers||!map._markers[id])return;
+ const mk=map._markers[id];
+ document.getElementById(mapId).scrollIntoView({behavior:'smooth',block:'center'});
+ Object.values(map._markers).forEach(m=>m.setIcon(pinIcon(m._n,m._gold,false,m===mk)));
+ if(li){document.querySelectorAll('.tl li.hl,.wishcard.hl').forEach(e=>e.classList.remove('hl'));li.classList.add('hl');}
+ setTimeout(()=>{map.invalidateSize();map.flyTo(mk.getLatLng(),Math.max(map.getZoom(),16),{duration:.8});setTimeout(()=>mk.openPopup(),850);},350);
+}
+function focusStop(id,li){focusPin(tripMap,'trip-map',id,li);}
+function focusWish(id,el){focusPin(wishMap,'wish-map',id,el);}
 function renderWish(keepFocus){
  if(wishMap){wishMap.remove();wishMap=null;}
  const wrap=document.getElementById('wishwrap');if(!wrap)return;
@@ -128,7 +140,7 @@ function renderTrip(){
  <div class="daterow">${DAYS.map(d=>`<button class="${day===d[0]?'on':''}" onclick="day='${d[0]}';renderTrip()">${d[1]}</button>`).join('')}</div>
  <h2>${meta[2]}<span class="daymeta">${meta[3]} ・ ${meta[4]}</span></h2>
  <div class="split"><div>${mapHTML('trip-map')}<div class="legend">${HOTELS[day]?'<b>宿</b> ':''}飯店：${esc(meta[4].replace('住：',''))}</div></div>
- <ol class="tl">${stops.map(s=>{const has=s.lat&&s.lng;if(has)n++;return `<li><span class="dot ${has?'':'no'}">${has?n:'・'}</span><span class="time">${esc(s.time)}</span><span class="title">${esc(s.title)}</span><span class="tag ${s.status}">${s.status==='booked'?'已訂':s.status==='tentative'?'未定':'已排'}</span>${s.detail?`<div class="note">${linkify(s.detail)}</div>`:''}${has?`<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}" target="_blank">在 Google Maps 開啟</a></div>`:''}</li>`}).join('')}</ol></div>
+ <ol class="tl">${stops.map(s=>{const has=s.lat&&s.lng;if(has)n++;return `<li ${has?`onclick="focusStop(${s.id},this)" title="點看地圖位置"`:''}><span class="dot ${has?'':'no'}">${has?n:'・'}</span><span class="time">${esc(s.time)}</span><span class="title">${esc(s.title)}</span><span class="tag ${s.status}">${s.status==='booked'?'已訂':s.status==='tentative'?'未定':'已排'}</span>${s.detail?`<div class="note">${linkify(s.detail)}</div>`:''}${has?`<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}" target="_blank" onclick="event.stopPropagation()">在 Google Maps 開啟</a></div>`:''}</li>`}).join('')}</ol></div>
  <div id="wishwrap"></div>`;
  tripMap=initMap('trip-map',stops,{route:true,hotel:HOTELS[day],hotelName:meta[4].replace('住：','')});
  renderWish();
@@ -141,7 +153,7 @@ function wishHTML(){
  <div class="seg">${[['all','全部'],['sightseeing','景點'],['food','吃的'],['shopping','購物'],['bar','酒吧'],['other','其他']].map(([k,l])=>`<button class="${wishCat===k?'on':''}" onclick="wishCat='${k}';renderWish()">${l}</button>`).join('')}</div>
  <input class="search" id="wish-search" placeholder="搜尋想去清單（店名、關鍵字）" value="${esc(wishQ)}" oninput="wishQ=this.value;renderWish(true)">
  <p class="small">顯示 ${items.length} / ${D.wishlist.length} 項</p>
- <div class="split"><div>${mapHTML('wish-map')}</div><div>${Object.entries(groups).map(([cat,arr])=>`<h3>${CAT[cat]||cat}<span class="small"> ${arr.length} 項</span></h3>${arr.map((w,i)=>`<div class="wishcard"><span class="num">${i+1}</span><span class="t">${esc(w.name)}</span><span class="shop-pill">${CAT[w.category]||w.category}${w.subcategory?'・'+esc(w.subcategory):''}</span>${w.note?`<div class="note">${linkify(w.note)}</div>`:''}${w.lat?`<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}" target="_blank">在 Google Maps 開啟</a></div>`:''}</div>`).join('')}`).join('')}</div></div></div>`;
+ <div class="split"><div>${mapHTML('wish-map')}</div><div>${Object.entries(groups).map(([cat,arr])=>`<h3>${CAT[cat]||cat}<span class="small"> ${arr.length} 項</span></h3>${arr.map((w,i)=>`<div class="wishcard" ${w.lat&&w.lng?`onclick="focusWish(${w.id},this)" style="cursor:pointer" title="點看地圖位置"`:``}><span class="num">${i+1}</span><span class="t">${esc(w.name)}</span><span class="shop-pill">${CAT[w.category]||w.category}${w.subcategory?'・'+esc(w.subcategory):''}</span>${w.note?`<div class="note">${linkify(w.note)}</div>`:''}${w.lat?`<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}" target="_blank">在 Google Maps 開啟</a></div>`:''}</div>`).join('')}`).join('')}</div></div></div>`;
 }
 function renderShop(){
  const groups={};D.shopping.forEach(s=>{(groups[s.dayKey]=groups[s.dayKey]||[]).push(s)});
