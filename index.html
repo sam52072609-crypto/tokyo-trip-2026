@@ -66,11 +66,12 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);vertical-
 .panel{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:16px;margin-top:12px}
 .small{font-size:14px;color:var(--dim)}
 .leaflet-tile-pane{filter:saturate(.55) brightness(1.06) contrast(.92) sepia(.12)}
+button.pillbtn{cursor:pointer;font-family:inherit}button.pillbtn:active{transform:scale(.98)}button.pillbtn.locating{opacity:.65}.locate-status{margin-top:8px;font-size:14px;color:var(--indigo);background:var(--sand);border:1px solid var(--border);border-radius:10px;padding:8px 12px;display:none}.locate-status.show{display:block}.locate-status.err{color:var(--accent)}.dist{display:inline-block;margin-left:6px;border-radius:999px;background:#dceafe;color:#1d4ed8;padding:2px 8px;font-size:12px;font-weight:700}.dist.nearest{background:#1d4ed8;color:#fff}.me-pin{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25),0 1px 6px rgba(0,0,0,.4)}
 .lpin.hl{background:#7a1f14!important;transform:scale(1.45);box-shadow:0 0 0 5px rgba(199,62,44,.35);z-index:999}.tl li{cursor:pointer}.tl li.hl{background:#f7e8dd;border-radius:10px}.dot{cursor:pointer}
 </style></head><body><main>
 <header><h1>東京・河口湖跨年旅行</h1>
 <div class="sub">2026/12/25 – 2027/1/2 ・ 2 人 ・ 東京 7 晚＋山中湖 1 晚<span class="count" id="count"></span></div>
-<div class="tools"><span class="pillbtn">從 Notion 同步</span><span class="pillbtn">使用我的位置</span></div>
+<div class="tools"><span class="pillbtn">從 Notion 同步</span><button type="button" class="pillbtn" id="locate-btn" onclick="useMyLocation()">📍 使用我的位置</button></div><div class="locate-status" id="locate-status" role="status" aria-live="polite"></div>
 <div class="syncnote">靜態網站版・勾選保存在這台裝置</div></header>
 <nav id="nav"></nav>
 <section class="page" id="page-trip"></section>
@@ -123,11 +124,64 @@ function focusPin(map,mapId,id,li){
 }
 function focusStop(id,li){focusPin(tripMap,'trip-map',id,li);}
 function focusWish(id,el){focusPin(wishMap,'wish-map',id,el);}
+
+let myPos=null,myAcc=null;
+function haversine(a,b,c,d){const R=6371000,t=x=>x*Math.PI/180;const dLat=t(c-a),dLng=t(d-b);const h=Math.sin(dLat/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function fmtDist(m){return m<1000?Math.round(m)+' 公尺':(m/1000).toFixed(m<10000?1:0)+' 公里';}
+function setLocateStatus(html,err){const el=document.getElementById('locate-status');if(!el)return;el.innerHTML=html;el.classList.add('show');el.classList.toggle('err',!!err);}
+function addMeToMap(map){
+ if(!map||!myPos||typeof L==='undefined')return;
+ if(map._meMarker)map.removeLayer(map._meMarker);
+ if(map._meCircle)map.removeLayer(map._meCircle);
+ if(myAcc&&myAcc<2000)map._meCircle=L.circle(myPos,{radius:myAcc,color:'#2563eb',weight:1,fillColor:'#2563eb',fillOpacity:.12}).addTo(map);
+ map._meMarker=L.marker(myPos,{icon:L.divIcon({className:'',html:'<span class="me-pin"></span>',iconSize:[18,18],iconAnchor:[9,9],popupAnchor:[0,-10]}),title:'我的位置',zIndexOffset:1000}).addTo(map).bindPopup('<b>📍 我的位置</b>'+(myAcc?`<div>定位精度約 ${Math.round(myAcc)} 公尺</div>`:''));
+}
+function applyMyLocation(fly){
+ if(!myPos)return;
+ addMeToMap(tripMap);addMeToMap(wishMap);
+ const stops=D.stops.filter(s=>s.dayKey===day&&s.lat&&s.lng).sort((x,y)=>x.sort-y.sort);
+ let nearest=null;
+ stops.forEach(s=>{s._dist=haversine(myPos[0],myPos[1],s.lat,s.lng);if(!nearest||s._dist<nearest._dist)nearest=s;});
+ document.querySelectorAll('.tl li[data-stop-id]').forEach(li=>{
+  const s=stops.find(x=>String(x.id)===li.dataset.stopId);const slot=li.querySelector('.dist-slot');if(!slot)return;
+  slot.innerHTML=s?`<span class="dist ${nearest&&s.id===nearest.id?'nearest':''}">距我 ${fmtDist(s._dist)}${nearest&&s.id===nearest.id?'・最近':''}</span>`:'';
+ });
+ const meta=DAYS.find(d=>d[0]===day);
+ if(nearest)setLocateStatus(`📍 已定位（精度約 ${myAcc?Math.round(myAcc)+' 公尺':'未知'}）。${esc(meta[1])}最近站：<b>${esc(nearest.time)} ${esc(nearest.title)}</b>，直線距離約 <b>${fmtDist(nearest._dist)}</b>。地圖藍點是你的位置，每站旁也標了距離。`);
+ else setLocateStatus('📍 已定位，地圖藍點是你的位置。這天站點沒有座標可算距離。');
+ if(fly&&tripMap){
+  document.getElementById('trip-map').scrollIntoView({behavior:'smooth',block:'center'});
+  setTimeout(()=>{tripMap.invalidateSize();
+   if(nearest&&nearest._dist<50000)tripMap.fitBounds([myPos,[nearest.lat,nearest.lng]],{padding:[48,48],maxZoom:16});
+   else tripMap.flyTo(myPos,Math.max(tripMap.getZoom(),14),{duration:.8});
+   setTimeout(()=>{if(tripMap._meMarker)tripMap._meMarker.openPopup();},850);
+  },350);
+ }
+}
+function useMyLocation(){
+ const btn=document.getElementById('locate-btn');
+ if(tab!=='trip')go('trip');
+ if(!window.isSecureContext){setLocateStatus('定位需要 HTTPS 安全連線，請用 https://sam52072609-crypto.github.io/tokyo-trip-2026/ 開啟再試。',true);return;}
+ if(!navigator.geolocation){setLocateStatus('這個瀏覽器不支援定位，換 Safari 或 Chrome 再試試。',true);return;}
+ if(btn){btn.disabled=true;btn.classList.add('locating');btn.textContent='📍 定位中…';}
+ setLocateStatus('正在定位，請在瀏覽器跳出詢問時按「允許」…');
+ navigator.geolocation.getCurrentPosition(pos=>{
+  myPos=[pos.coords.latitude,pos.coords.longitude];myAcc=pos.coords.accuracy||null;
+  if(btn){btn.disabled=false;btn.classList.remove('locating');btn.textContent='📍 更新我的位置';}
+  applyMyLocation(true);
+ },err=>{
+  if(btn){btn.disabled=false;btn.classList.remove('locating');btn.textContent='📍 使用我的位置';}
+  const msg=err.code===1?'你拒絕了定位授權。想用的話：iPhone 設定 → 隱私權與安全性 → 定位服務 → Safari 網站 → 使用 App 期間；或在瀏覽器網站設定允許位置，再按一次。':err.code===2?'目前抓不到位置（訊號不佳），到戶外或窗邊再按一次。':err.code===3?'定位逾時，網路或 GPS 訊號慢，再按一次試試。':'定位失敗，再按一次試試。';
+  setLocateStatus(msg,true);
+ },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+
 function renderWish(keepFocus){
  if(wishMap){wishMap.remove();wishMap=null;}
  const wrap=document.getElementById('wishwrap');if(!wrap)return;
  wrap.innerHTML=wishHTML();
  wishMap=initMap('wish-map',currentWish,{gold:true});
+ if(myPos&&wishMap)addMeToMap(wishMap);
  if(keepFocus){const inp=document.getElementById('wish-search');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}}
 }
 function renderTrip(){
@@ -140,10 +194,11 @@ function renderTrip(){
  <div class="daterow">${DAYS.map(d=>`<button class="${day===d[0]?'on':''}" onclick="day='${d[0]}';renderTrip()">${d[1]}</button>`).join('')}</div>
  <h2>${meta[2]}<span class="daymeta">${meta[3]} ・ ${meta[4]}</span></h2>
  <div class="split"><div>${mapHTML('trip-map')}<div class="legend">${HOTELS[day]?'<b>宿</b> ':''}飯店：${esc(meta[4].replace('住：',''))}</div></div>
- <ol class="tl">${stops.map(s=>{const has=s.lat&&s.lng;if(has)n++;return `<li ${has?`onclick="focusStop(${s.id},this)" title="點看地圖位置"`:''}><span class="dot ${has?'':'no'}">${has?n:'・'}</span><span class="time">${esc(s.time)}</span><span class="title">${esc(s.title)}</span><span class="tag ${s.status}">${s.status==='booked'?'已訂':s.status==='tentative'?'未定':'已排'}</span>${s.detail?`<div class="note">${linkify(s.detail)}</div>`:''}${has?`<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}" target="_blank" onclick="event.stopPropagation()">在 Google Maps 開啟</a></div>`:''}</li>`}).join('')}</ol></div>
+ <ol class="tl">${stops.map(s=>{const has=s.lat&&s.lng;if(has)n++;return `<li data-stop-id="${s.id}" ${has?`onclick="focusStop(${s.id},this)" title="點看地圖位置"`:''}><span class="dot ${has?'':'no'}">${has?n:'・'}</span><span class="time">${esc(s.time)}</span><span class="title">${esc(s.title)}</span><span class="tag ${s.status}">${s.status==='booked'?'已訂':s.status==='tentative'?'未定':'已排'}</span><span class="dist-slot"></span>${s.detail?`<div class="note">${linkify(s.detail)}</div>`:''}${has?`<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}" target="_blank" onclick="event.stopPropagation()">在 Google Maps 開啟</a></div>`:''}</li>`}).join('')}</ol></div>
  <div id="wishwrap"></div>`;
  tripMap=initMap('trip-map',stops,{route:true,hotel:HOTELS[day],hotelName:meta[4].replace('住：','')});
  renderWish();
+ if(myPos)applyMyLocation(false);
 }
 const CAT={sightseeing:'景點',food:'吃的',shopping:'購物',bar:'酒吧',other:'其他'};
 function wishHTML(){
